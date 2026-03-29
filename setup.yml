@@ -1,0 +1,217 @@
+---
+- name: AutoFinOps – Full Server Setup
+  hosts: servers
+  become: true
+  vars:
+    docker_compose_version: "2.24.5"
+    kubectl_version: "1.28.0"
+    node_exporter_version: "1.7.0"
+
+  tasks:
+    # ── System Update ──────────────────────────────────────────────────────────
+    - name: Update apt cache and upgrade packages
+      apt:
+        update_cache: yes
+        upgrade: dist
+        cache_valid_time: 3600
+
+    - name: Install system utilities
+      apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg
+          - lsb-release
+          - git
+          - unzip
+          - htop
+          - net-tools
+        state: present
+
+    # ── Docker ─────────────────────────────────────────────────────────────────
+    - name: Add Docker GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+
+    - name: Install Docker Engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+        state: present
+        update_cache: yes
+
+    - name: Start and enable Docker
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add ubuntu user to docker group
+      user:
+        name: ubuntu
+        groups: docker
+        append: yes
+
+    - name: Install Docker Compose
+      get_url:
+        url: "https://github.com/docker/compose/releases/download/v{{ docker_compose_version }}/docker-compose-linux-x86_64"
+        dest: /usr/local/bin/docker-compose
+        mode: "0755"
+
+    # ── Python ─────────────────────────────────────────────────────────────────
+    - name: Install Python 3 and pip
+      apt:
+        name:
+          - python3
+          - python3-pip
+          - python3-venv
+        state: present
+
+    - name: Install Python ML libraries
+      pip:
+        name:
+          - scikit-learn
+          - pandas
+          - pymongo
+          - fastapi
+          - uvicorn
+        executable: pip3
+
+    # ── kubectl ────────────────────────────────────────────────────────────────
+    - name: Download kubectl
+      get_url:
+        url: "https://dl.k8s.io/release/v{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /usr/local/bin/kubectl
+        mode: "0755"
+
+    - name: Verify kubectl installation
+      command: kubectl version --client
+      register: kubectl_version_output
+      changed_when: false
+
+    - name: Print kubectl version
+      debug:
+        msg: "{{ kubectl_version_output.stdout }}"
+
+    # ── AWS CLI ────────────────────────────────────────────────────────────────
+    - name: Download AWS CLI
+      get_url:
+        url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"
+        dest: /tmp/awscli.zip
+
+    - name: Unzip AWS CLI
+      unarchive:
+        src: /tmp/awscli.zip
+        dest: /tmp/
+        remote_src: yes
+
+    - name: Install AWS CLI
+      command: /tmp/aws/install --update
+      args:
+        creates: /usr/local/bin/aws
+
+    # ── Firewall ───────────────────────────────────────────────────────────────
+    - name: Allow SSH
+      ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+
+    - name: Allow HTTP
+      ufw:
+        rule: allow
+        port: "80"
+        proto: tcp
+
+    - name: Allow HTTPS
+      ufw:
+        rule: allow
+        port: "443"
+        proto: tcp
+
+    - name: Enable UFW
+      ufw:
+        state: enabled
+        policy: deny
+
+    # ── Node Exporter (Prometheus metrics) ────────────────────────────────────
+    - name: Create prometheus user
+      user:
+        name: prometheus
+        shell: /bin/false
+        system: yes
+
+    - name: Download Node Exporter
+      get_url:
+        url: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-amd64.tar.gz"
+        dest: /tmp/node_exporter.tar.gz
+
+    - name: Extract Node Exporter
+      unarchive:
+        src: /tmp/node_exporter.tar.gz
+        dest: /tmp/
+        remote_src: yes
+
+    - name: Move Node Exporter binary
+      copy:
+        src: "/tmp/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter"
+        dest: /usr/local/bin/node_exporter
+        mode: "0755"
+        remote_src: yes
+
+    - name: Create Node Exporter systemd service
+      copy:
+        dest: /etc/systemd/system/node_exporter.service
+        content: |
+          [Unit]
+          Description=Node Exporter
+          After=network.target
+
+          [Service]
+          User=prometheus
+          ExecStart=/usr/local/bin/node_exporter
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Start and enable Node Exporter
+      systemd:
+        name: node_exporter
+        state: started
+        enabled: yes
+        daemon_reload: yes
+
+    # ── Clone AutoFinOps repo ─────────────────────────────────────────────────
+    - name: Clone AutoFinOps repository
+      git:
+        repo: "https://github.com/YOUR_GITHUB_USERNAME/AutoFinOps.git"
+        dest: /opt/autofinops
+        version: main
+        force: yes
+
+    - name: Set ownership of repo directory
+      file:
+        path: /opt/autofinops
+        owner: ubuntu
+        group: ubuntu
+        recurse: yes
+
+    # ── Summary ───────────────────────────────────────────────────────────────
+    - name: Print setup complete
+      debug:
+        msg: |
+          ✅ AutoFinOps server setup complete!
+          Docker:       {{ ansible_facts.packages['docker-ce'][0].version | default('installed') }}
+          Python3:      ready
+          kubectl:      ready
+          AWS CLI:      ready
+          Node Exporter: running on :9100

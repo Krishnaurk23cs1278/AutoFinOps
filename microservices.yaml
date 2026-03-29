@@ -1,0 +1,367 @@
+# ════════════════════════════════════════════════════════════════
+# USER SERVICE
+# ════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: autofinops
+  labels:
+    app: user-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+    spec:
+      containers:
+        - name: user-service
+          image: your-dockerhub-username/user-service:latest
+          ports:
+            - containerPort: 8001
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: MONGO_URI
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: SECRET_KEY
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8001
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: autofinops
+spec:
+  selector:
+    app: user-service
+  ports:
+    - port: 8001
+      targetPort: 8001
+
+---
+# ════════════════════════════════════════════════════════════════
+# EXPENSE SERVICE
+# ════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: expense-service
+  namespace: autofinops
+  labels:
+    app: expense-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: expense-service
+  template:
+    metadata:
+      labels:
+        app: expense-service
+    spec:
+      containers:
+        - name: expense-service
+          image: your-dockerhub-username/expense-service:latest
+          ports:
+            - containerPort: 8002
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: MONGO_URI
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: SECRET_KEY
+            - name: AI_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: autofinops-config
+                  key: AI_SERVICE_URL
+            - name: ALERT_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: autofinops-config
+                  key: ALERT_SERVICE_URL
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: expense-service
+  namespace: autofinops
+spec:
+  selector:
+    app: expense-service
+  ports:
+    - port: 8002
+      targetPort: 8002
+
+---
+# ════════════════════════════════════════════════════════════════
+# AI CLASSIFIER SERVICE
+# ════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-classifier-service
+  namespace: autofinops
+  labels:
+    app: ai-classifier-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ai-classifier-service
+  template:
+    metadata:
+      labels:
+        app: ai-classifier-service
+    spec:
+      containers:
+        - name: ai-classifier-service
+          image: your-dockerhub-username/ai-classifier-service:latest
+          ports:
+            - containerPort: 8003
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8003
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8003
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-classifier-service
+  namespace: autofinops
+spec:
+  selector:
+    app: ai-classifier-service
+  ports:
+    - port: 8003
+      targetPort: 8003
+
+---
+# ════════════════════════════════════════════════════════════════
+# ALERT SERVICE
+# ════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-service
+  namespace: autofinops
+  labels:
+    app: alert-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: alert-service
+  template:
+    metadata:
+      labels:
+        app: alert-service
+    spec:
+      containers:
+        - name: alert-service
+          image: your-dockerhub-username/alert-service:latest
+          ports:
+            - containerPort: 8004
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: MONGO_URI
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: SECRET_KEY
+            - name: NOTIFICATION_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: autofinops-config
+                  key: NOTIFICATION_SERVICE_URL
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-service
+  namespace: autofinops
+spec:
+  selector:
+    app: alert-service
+  ports:
+    - port: 8004
+      targetPort: 8004
+
+---
+# ════════════════════════════════════════════════════════════════
+# NOTIFICATION SERVICE
+# ════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: autofinops
+  labels:
+    app: notification-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+    spec:
+      containers:
+        - name: notification-service
+          image: your-dockerhub-username/notification-service:latest
+          ports:
+            - containerPort: 8005
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: MONGO_URI
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: SMTP_USER
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: autofinops-secrets
+                  key: SMTP_PASS
+            - name: EMAIL_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: autofinops-config
+                  key: EMAIL_ENABLED
+            - name: SMTP_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: autofinops-config
+                  key: SMTP_HOST
+            - name: SMTP_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: autofinops-config
+                  key: SMTP_PORT
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8005
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8005
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: autofinops
+spec:
+  selector:
+    app: notification-service
+  ports:
+    - port: 8005
+      targetPort: 8005

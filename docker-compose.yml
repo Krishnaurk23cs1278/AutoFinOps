@@ -1,0 +1,105 @@
+version: "3.9"
+
+services:
+  # ── Database ──────────────────────────────────────────────────────────────
+  mongodb:
+    image: mongo:6.0
+    container_name: autofinops-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: autofinops
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── API Gateway ───────────────────────────────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: autofinops-gateway
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - user-service
+      - expense-service
+      - ai-classifier-service
+      - alert-service
+      - notification-service
+
+  # ── Microservices ─────────────────────────────────────────────────────────
+  user-service:
+    build: ./user-service
+    container_name: autofinops-user-service
+    restart: always
+    ports:
+      - "8001:8001"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/autofinops
+      SECRET_KEY: autofinops-secret-key-change-in-prod
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  expense-service:
+    build: ./expense-service
+    container_name: autofinops-expense-service
+    restart: always
+    ports:
+      - "8002:8002"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/autofinops
+      SECRET_KEY: autofinops-secret-key-change-in-prod
+      AI_SERVICE_URL: http://ai-classifier-service:8003
+      ALERT_SERVICE_URL: http://alert-service:8004
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  ai-classifier-service:
+    build: ./ai-classifier-service
+    container_name: autofinops-ai-classifier
+    restart: always
+    ports:
+      - "8003:8003"
+
+  alert-service:
+    build: ./alert-service
+    container_name: autofinops-alert-service
+    restart: always
+    ports:
+      - "8004:8004"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/autofinops
+      SECRET_KEY: autofinops-secret-key-change-in-prod
+      NOTIFICATION_SERVICE_URL: http://notification-service:8005
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  notification-service:
+    build: ./notification-service
+    container_name: autofinops-notification-service
+    restart: always
+    ports:
+      - "8005:8005"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/autofinops
+      EMAIL_ENABLED: "false"   # Set to true + add SMTP_USER/PASS for real emails
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
